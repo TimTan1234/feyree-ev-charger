@@ -5,16 +5,16 @@ services:
     container_name: ev-charger
     restart: unless-stopped
     env_file: .env
+    # Run as the host user that owns this folder, so bind-mounted config/ and data/ are readable
+    # and writable no matter how the NAS set file permissions. Find yours with `id -u` / `id -g`.
+    user: "${PUID:-1000}:${PGID:-1000}"
     ports:
       - "${HOST_PORT:-8765}:8000"
     volumes:
       # 修改宿主机上的 config/*.yaml 后，在 DP 调试面板点「↻ 重载配置」即可生效
       - ./config:/app/config:ro
-      # 目标电量、最后一次车辆电量等（命名卷，容器重启 / 重建不丢失）
-      - charger-data:/app/data
+      # 目标电量、定时停充、最后一次车辆电量等（容器重启 / 重建不丢失）
+      - ./data:/app/data
     # 设备 IP 已在 .env 中配置时，bridge 网络即可（容器主动连 设备IP:6668）。
     # 如需在容器内运行 `discover_dp.py --scan`（UDP 广播发现），改用 host 网络：
     # network_mode: host
-
-volumes:
-  charger-data:

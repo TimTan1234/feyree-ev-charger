@@ -37,6 +37,9 @@
 
 ### 方式 A：Docker（最简单）
 
+> NAS（群晖 / 威联通 / 飞牛 fnOS 等）上部署时，在 `.env` 里把 `PUID` / `PGID` 设为项目目录的属主（在服务器上运行 `id -u` 和 `id -g` 查看）。
+> 容器会以这个用户身份运行，`config/` 和 `data/` 就不会出现 `Permission denied`。
+
 ```bash
 cp .env.example .env          # 默认 MOCK_MODE=true
 docker compose up -d --build

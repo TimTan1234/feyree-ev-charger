@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -37,7 +38,14 @@ async def lifespan(app: FastAPI):
         level=settings.log_level.upper(),
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
     )
-    mapping = DpMapping.load(settings.dp_mapping_path)
+    try:
+        mapping = DpMapping.load(settings.dp_mapping_path)
+    except PermissionError as e:
+        raise SystemExit(
+            f"无法读取 {settings.dp_mapping_path}（权限不足，当前 uid={os.getuid()}）。"
+            "Docker 部署请在 .env 设置 PUID/PGID 为项目目录属主（`id -u` / `id -g`），"
+            "或执行 chmod 755 config && chmod 644 config/*.yaml"
+        ) from e
     provider = create_provider(settings, mapping)
     st = AppState()
     tariff = Tariff.load(settings.tariff_path)

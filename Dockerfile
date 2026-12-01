@@ -26,8 +26,12 @@ COPY scripts scripts
 COPY config config
 COPY --from=web /web/dist frontend/dist
 
-# /app/data is pre-created so the named volume inherits the app user's ownership
-RUN useradd --system --uid 10001 app && mkdir -p /app/data && chown -R app /app
+# Default non-root user. docker-compose overrides it with PUID:PGID (the host folder's owner),
+# so the code must stay readable by any uid and /app/data writable by any uid.
+RUN useradd --system --uid 10001 app \
+    && mkdir -p /app/data \
+    && chmod -R a+rX /app \
+    && chmod 777 /app/data
 USER app
 WORKDIR /app/backend
 EXPOSE 8000
