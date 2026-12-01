@@ -1,0 +1,109 @@
+@import "tailwindcss";
+@import "@fontsource-variable/manrope";
+
+/* Dark-only design tokens — deep green-black surfaces with a mint accent */
+@theme {
+  --color-page: #0b0d0c;
+  --color-card: #161917;
+  --color-card-2: #1f2321;
+  --color-card-3: #282d2a;
+  --color-line: #2a302c;      /* hairline gridline / borders */
+  --color-axis: #3b423e;
+  --color-ink: #f1f5f2;       /* primary text */
+  --color-ink-2: #98a29c;     /* secondary text */
+  --color-accent: #46e08c;    /* mint */
+  --color-accent-2: #2fbf72;
+  --color-accent-dim: #1d3a2a; /* unfilled step of the same ramp */
+  --color-accent-ink: #05210f; /* text on mint */
+  --color-series: #46e08c;    /* single chart series = brand accent */
+  --color-good: #46e08c;
+  --color-good-ink: #6ff0a8;
+  --color-warn: #fbb315;
+  --color-serious: #f18a59;
+  --color-crit: #dc3c3d;
+  --color-crit-ink: #f07173;
+  --font-sans: "Manrope Variable", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --radius-4xl: 1.75rem;
+}
+
+:root {
+  color-scheme: dark;
+  background:
+    radial-gradient(120% 60% at 50% -10%, rgb(70 224 140 / 0.10), transparent 60%),
+    var(--color-page);
+  background-attachment: fixed;
+  color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* ---- natural interaction feedback --------------------------------------- */
+:where(button, a, summary, select, label:has(> input)) {
+  transition: scale 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+:where(button, a, summary, label:has(> input)):active:not(:disabled) { scale: 0.97; }
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+/* ---- native <dialog> bottom sheet -------------------------------------- */
+dialog:modal {
+  overscroll-behavior: contain; /* stop scroll chaining to the page */
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+dialog.sheet[open] {
+  animation: sheet-in 0.24s ease-out;
+}
+@keyframes sheet-in {
+  from { translate: 0 32px; opacity: 0; }
+  to   { translate: 0 0; opacity: 1; }
+}
+
+/* ---- live indicators ---------------------------------------------------- */
+.glow { box-shadow: 0 0 24px -4px rgb(70 224 140 / 0.55); }
+.glow-text { text-shadow: 0 0 18px rgb(70 224 140 / 0.45); }
+
+@keyframes pulse-ring {
+  0%   { box-shadow: 0 0 0 0 rgb(70 224 140 / 0.55); }
+  100% { box-shadow: 0 0 0 12px rgb(70 224 140 / 0); }
+}
+.pulse-ring { animation: pulse-ring 1.6s ease-out infinite; }
+
+@keyframes ring-out {
+  0%   { scale: 0.82; opacity: 0.55; }
+  100% { scale: 1.18; opacity: 0; }
+}
+.ring-out { transform-box: fill-box; transform-origin: center; animation: ring-out 2.4s ease-out infinite; }
+.ring-out.delay { animation-delay: 1.2s; }
+
+@keyframes seg-breathe {
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 1; }
+}
+.seg-breathe { animation: seg-breathe 1.4s ease-in-out infinite; }
+
+@keyframes flow-dash { to { stroke-dashoffset: -24; } }
+.flow { animation: flow-dash 0.9s linear infinite; }
+
+@keyframes flash {
+  from { background-color: rgb(70 224 140 / 0.22); }
+  to   { background-color: transparent; }
+}
+.flash { animation: flash 1.6s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-ring, .flash, .ring-out, .seg-breathe, .flow, dialog.sheet[open] { animation: none; }
+  :where(button, a, summary, label:has(> input)):active:not(:disabled) { scale: 1; }
+}

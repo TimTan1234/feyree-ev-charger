@@ -1,0 +1,406 @@
+# Feyree 4.3 (Single-Phase 32A / 7kW) Tuya Local DP Mapping
+# 字段说明:
+#   dp_id: Tuya 局域网协议使用的数字 DP 键（TinyTuya 返回的 dps 字典 key 为字符串格式）
+#   type: enum | value | bool | string | bitmap | raw
+#   access: ro (只读) | rw (读写)
+#   scale: 原始整数除以该系数得到实际工程值（1 表示不缩放）
+#          注意：涂鸦物模型 typeSpec.scale 是「小数位数」，这里的系数 = 10^scale
+#   verified: false 表示行为/语义仍需在真机上核对（DP Debug Panel 中显示 ⚠）
+# 数据来源：真机抓包 + 涂鸦云端物模型 (modelId e1mxg7sw)
+
+device_profile:
+  model: "feyree-4.3"
+  phase: "single_phase"
+  max_current_a: 32
+
+dps:
+  # ==================== 状态监控 ====================
+  device_state:
+    dp_id: "101"
+    code: "DeviceState"
+    type: "enum"
+    access: "ro"
+    verified: true  # 已与同型号 feyree-4.3 物模型核对
+    description: "桩体实时状态（固件原样拼写: no_connet / charing / wait_charing）"
+    value_map:
+      no_connet: "idle"          # 已确认：未插枪
+      connect: "plugged_in"      # 已插枪，未充电
+      wait_rfid: "waiting"       # 等待刷卡（RFID 模式）
+      wait_charing: "waiting"    # 等待充电（预约中 / 车辆未请求）
+      charing: "charging"        # 充电中（固件拼写）
+      finish: "finished"         # 充电结束
+      error: "fault"             # 故障
+      stopusing: "stopped"       # 已停用 / 手动停止（不是故障）
+
+  work_state:
+    dp_id: "3"
+    code: "work_state"
+    type: "enum"
+    access: "ro"
+    verified: true
+    description: "涂鸦标准工作状态（辅助参考，部分 Feyree 固件以 DP 101 为准）"
+    allowed_values:
+      - "charger_free"
+      - "charger_insert"
+      - "charger_free_fault"
+      - "charger_wait"
+      - "charger_charging"
+      - "charger_pause"
+      - "charger_end"
+      - "charger_fault"
+
+  fault:
+    dp_id: "10"
+    code: "fault"
+    type: "bitmap"
+    access: "ro"
+    verified: true
+    description: "故障位图，0 表示正常；warn_* 位只是告警，不判为故障；bit10/11 为过温"
+    labels: # 第 n 项 = bit n（来自物模型）
+      - "err_leak"       # 0 漏电故障
+      - "err_cp"         # 1 CP 故障
+      - "err_temp"       # 2 过温保护
+      - "warn_a_uvp"     # 3 A 相欠压
+      - "warn_b_uvp"     # 4
+      - "warn_c_uvp"     # 5
+      - "err_a_ovp"      # 6 A 相过压
+      - "err_b_ovp"      # 7
+      - "err_c_ovp"      # 8
+      - "err_ocp"        # 9 过流
+      - "err_10"         # 10 过温
+      - "err_11"         # 11 过温
+      - "err_esb"        # 12 急停
+      - "warn_pe_sck"    # 13 接地检测告警
+      - "err_leak_sck"   # 14 漏电自检故障
+      - "err_pe"         # 15 接地故障
+
+  online_state:
+    dp_id: "27"
+    code: "online_state"
+    type: "enum"
+    access: "rw"
+    verified: true
+    allowed_values: ["online", "offline"]
+
+  # ==================== 实时电气参数（单相只读 A 相） ====================
+  voltage_a:
+    dp_id: "102"
+    code: "A_Voltage"
+    type: "value"
+    access: "ro"
+    unit: "V"
+    scale: 10        # 已确认: 2389 -> 238.9 V（物模型 scale=1）
+    verified: true
+
+  current_a:
+    dp_id: "105"
+    code: "A_Current"
+    type: "value"
+    access: "ro"
+    unit: "A"
+    scale: 10        # 物模型 scale=1: 160 -> 16.0 A
+    verified: true
+
+  power_kw:
+    dp_id: "109"
+    code: "DeviceKw"
+    type: "value"
+    access: "ro"
+    unit: "kW"
+    scale: 10        # 物模型 scale=1: 70 -> 7.0 kW（原先写的 100 不对）
+    verified: true
+
+  temperature:
+    dp_id: "110"
+    code: "DeviceTemp"
+    type: "value"
+    access: "ro"
+    unit: "°C"
+    scale: 10        # 已确认: 397 -> 39.7 °C（物模型 scale=1，范围 -30.0 ~ 105.0）
+    verified: true
+
+  energy_session_kwh:
+    dp_id: "112"
+    code: "DeviceKwh"
+    type: "value"
+    access: "ro"
+    unit: "kWh"
+    scale: 10        # 物模型 scale=1: 123 -> 12.3 kWh（原先写的 100 不对）
+    verified: true
+    description: "本次充电实时电量，拔枪后清零"
+
+  energy_once_kwh:
+    dp_id: "25"
+    code: "charge_energy_once"
+    type: "value"
+    access: "ro"
+    unit: "kWh"
+    scale: 100       # 已确认（物模型 scale=2）: 4035 -> 40.35 kWh
+    verified: true
+    description: "单次/上次记录电量"
+
+  charging_duration:
+    dp_id: "120"
+    code: "Ctime"
+    type: "string"
+    access: "ro"
+    verified: true
+    description: "本次已充时长，格式 HH:MM:SS"
+
+  balance_energy:
+    dp_id: "15"
+    code: "balance_energy"
+    type: "value"
+    access: "ro"
+    unit: "A"
+    scale: 10        # 物模型 scale=1
+    verified: false
+    description: "剩余可用电流（物模型名称；code 虽叫 energy，单位是 A）"
+
+  # ==================== 核心控制项 ====================
+  charging_operation:
+    dp_id: "124"
+    code: "ChargingOperation"
+    type: "enum"
+    access: "rw"
+    verified: true
+    description: "唯一的启停控制 DP。WaitOperation 是设备回报的等待状态（只读），不会写入"
+    allowed_values: ["OpenCharging", "CloseCharging", "WaitOperation"]
+    commands:
+      start: "OpenCharging"   # 已确认
+      stop: "CloseCharging"   # 物模型确认存在该枚举
+
+  switch:
+    dp_id: "18"
+    code: "switch"
+    type: "bool"
+    access: "ro"     # 物模型为 rw，但 Feyree 固件中无效；本应用不写入、不做启停回退
+    verified: true
+    description: "涂鸦标准开关（Feyree 中无效，仅显示）"
+
+  current_limit_a:
+    dp_id: "115"
+    code: "Set32A"
+    type: "value"
+    access: "rw"
+    unit: "A"
+    scale: 1         # 物模型 scale=0
+    min: 8
+    max: 32
+    presets: [8, 10, 13, 16, 20, 24, 32]
+    verified: true
+    description: "因 DP 113 DeviceMaxSetA=Max32A，32A 机型使用 DP 115 调节电流"
+
+  work_mode:
+    dp_id: "14"
+    code: "work_mode"
+    type: "enum"
+    access: "rw"
+    verified: true
+    allowed_values:
+      - "charge_now"
+      - "charge_pct"
+      - "charge_energy"
+      - "charge_schedule"
+
+  delay_hours:
+    dp_id: "118"
+    code: "SetDelayTime"
+    type: "value"
+    access: "rw"
+    unit: "h"
+    scale: 1         # Feyree 自定义扩展 DP，整数小时 0-15，0 = 关闭；无需联动 DP 14 work_mode
+    min: 0
+    max: 15
+    verified: false  # 待真机验证倒计时行为；验证后可设 DELAY_STRATEGY=device
+    description: "预约充电（延时启动小时数，0 = 关闭）"
+
+  duration_limit_hours:
+    dp_id: "119"
+    code: "SetDefineTime"
+    type: "value"
+    access: "rw"
+    unit: "h"
+    scale: 1         # Feyree 自定义扩展 DP，整数小时 0-15，0 = 不限
+    min: 0
+    max: 15
+    verified: false  # 待真机验证到时自动停充
+    description: "定时充电时长（0 = 不限制）"
+
+  rfid_enabled:
+    dp_id: "123"
+    code: "RFID"
+    type: "bool"
+    access: "rw"
+    verified: true
+    description: "false=即插即充 (Plug & Charge)，true=需刷卡"
+
+  clear_energy:
+    dp_id: "16"
+    code: "clear_energy"
+    type: "bool"
+    access: "rw"
+    verified: false
+    description: "电量清零（本应用不会写入）"
+
+  # ==================== 设备信息 ====================
+  phase_flag:
+    dp_id: "108"
+    code: "PhaseFlag"
+    type: "enum"
+    access: "ro"
+    verified: true
+    allowed_values: ["Single_phase", "Three_phase", "No_phase", "Phase_err"]
+
+  max_set_a:
+    dp_id: "113"
+    code: "DeviceMaxSetA"
+    type: "enum"
+    access: "ro"
+    verified: true
+    allowed_values: ["Max16A", "Max32A", "Max40A", "Max50A", "Max60A", "Max80A"]
+
+  system_version:
+    dp_id: "23"
+    code: "system_version"
+    type: "string"
+    access: "ro"
+    verified: true
+    description: "例: HW V1.0,SW V1.0.3"
+
+  hw_version:
+    dp_id: "125"
+    code: "hw_version"
+    type: "string"
+    access: "ro"
+    verified: true
+
+  sw_version:
+    dp_id: "126"
+    code: "sw_version"
+    type: "string"
+    access: "ro"
+    verified: true
+
+  service_contact:
+    dp_id: "122"
+    code: "service"
+    type: "string"
+    access: "ro"
+    verified: true
+    description: "厂家联系方式"
+
+  # ==================== 充电日志（最近一次 / 翻页） ====================
+  last_session_log:
+    start_time_dp: "127"     # log_content1 开始时间，例 "26-11-06 20:08:43"
+    mode_dp: "128"           # log_content2 用户 ID：ID:PLUG(即插即充) / ID:APP / ID:E3A567CD(卡号)
+    duration_dp: "129"       # log_content3 充电时长，例 "02:21:02"
+    energy_dp: "130"         # log_content4 充电电量，例 "123.4kWh"
+    seq_dp: "131"            # log_content5 日志序号，例 "U07M23L"
+
+  log_spare:
+    dp_id: "132"
+    code: "log_content6"
+    type: "bool"
+    access: "ro"
+    verified: true
+    description: "日志备用位"
+
+  log_month:
+    dp_id: "111"
+    code: "month"
+    type: "value"
+    access: "rw"
+    unit: "mth"
+    scale: 1
+    min: 1
+    max: 12
+    verified: false
+    description: "日志月份（翻阅历史日志用，本应用不写入）"
+
+  log_page:
+    dp_id: "121"
+    code: "logupdown"
+    type: "enum"
+    access: "rw"
+    verified: false
+    allowed_values: ["up", "no", "down"]
+    description: "日志翻页（本应用不写入）"
+
+  # ==================== 其他机型 / 三相 DP（本机通常不会上报，仅用于调试面板标注） ====================
+  voltage_b:
+    dp_id: "103"
+    code: "B_Voltage"
+    type: "value"
+    access: "ro"
+    unit: "V"
+    scale: 10
+    verified: true
+
+  voltage_c:
+    dp_id: "104"
+    code: "C_Voltage"
+    type: "value"
+    access: "ro"
+    unit: "V"
+    scale: 10
+    verified: true
+
+  current_b:
+    dp_id: "106"
+    code: "B_Current"
+    type: "value"
+    access: "ro"
+    unit: "A"
+    scale: 10
+    verified: true
+
+  current_c:
+    dp_id: "107"
+    code: "C_Current"
+    type: "value"
+    access: "ro"
+    unit: "A"
+    scale: 10
+    verified: true
+
+  current_set_16a:
+    dp_id: "114"
+    code: "Set16A"
+    type: "value"
+    access: "ro"     # 物模型为 rw，但属于 16A 机型，这里设为只读防误写
+    unit: "A"
+    scale: 1
+    verified: true
+
+  current_set_40a:
+    dp_id: "116"
+    code: "Set40A"
+    type: "value"
+    access: "ro"
+    unit: "A"
+    scale: 1
+    verified: true
+
+  current_set_50a:
+    dp_id: "117"
+    code: "Set50A"
+    type: "value"
+    access: "ro"
+    unit: "A"
+    scale: 1
+    verified: true
+
+  alarm_set_1:
+    dp_id: "11"
+    code: "alarm_set_1"
+    type: "raw"
+    access: "ro"     # 物模型为 rw（告警阈值，HEX 大端，每项 4 字节）；只读防误写
+    verified: true
+
+  alarm_set_2:
+    dp_id: "12"
+    code: "alarm_set_2"
+    type: "raw"
+    access: "ro"
+    verified: true

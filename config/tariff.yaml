@@ -1,0 +1,93 @@
+# 充电费用计算 —— TNB 家用电价（Time-of-Use）
+# 已按 2026-11/12 账单（myTNB App）核对：能源费、AFA、容量费、网络费。
+# 修改后在 DP 调试面板点「↻ 重载配置」即可生效。
+
+currency: "RM"
+timezone: "Asia/Kuala_Lumpur"
+
+# tou  = 按时段（Peak / Off-Peak）计价
+# flat = 不分时段（非 ToU 用户）
+mode: tou
+
+# 全屋当月总用电档位：le_1500 = ≤1500 kWh，gt_1500 = >1500 kWh（充电桩无法得知全屋用电，需手动选择）
+tier: le_1500
+
+# 能源费 Energy Charge (Caj Tenaga)，sen/kWh
+energy_rates_sen:
+  le_1500: { peak: 28.52, offpeak: 24.43 }
+  gt_1500: { peak: 38.52, offpeak: 34.43 }
+
+# mode: flat 时使用的能源费，sen/kWh（请核对账单）
+flat_rates_sen:
+  le_1500: 27.03
+  gt_1500: 37.03
+
+# 与时段无关、每 kWh 都要加的其他费用，sen/kWh
+additional_sen_per_kwh:
+  capacity: 4.55   # 容量费 Capacity Charge（账单 RM 0.0455/kWh）
+  network: 12.85   # 网络费 Network Charge（账单 RM 0.1285/kWh）
+
+# 燃料附加费 AFA（Automatic Fuel Adjustment），sen/kWh，每月公布、可正可负。
+# 按「充入电量的月份」取值；当月没有配置时使用 afa_default_sen。新月份公布后在这里加一行即可。
+afa_sen_by_month:
+  "2026-11": 3.60
+  "2026-12": 3.79
+afa_default_sen: 3.79
+
+# 百分比类附加：SST 8%（家用针对当月超过 600 kWh 的部分；本户每月约 1000 kWh，
+# 充电电量基本落在该区间，因此全部按 8% 计）
+tax_percent: 8
+# 未计入：零售费 Retail Charge RM 10/月（按月固定，不分摊到单次充电）
+
+# Peak 时段：周一至周五 14:00–22:00；其余时间、周末、公共假期全天为 Off-Peak
+peak_hours:
+  start: "14:00"
+  end: "22:00"
+peak_weekdays: [0, 1, 2, 3, 4]   # 0 = 周一 … 6 = 周日
+
+# 公共假期全天 Off-Peak，格式 YYYY-MM-DD（雪兰莪）
+public_holidays:
+  # ---- 2026 ----
+  - "2026-12-11"   # Fri Sultan of Selangor's Birthday（州假）
+  - "2026-12-25"   # Fri Christmas Day
+  # ---- 2027 ----
+  - "2027-01-01"   # Fri New Year's Day
+  - "2027-01-22"   # Fri Thaipusam
+  - "2027-02-06"   # Sat Chinese New Year
+  - "2027-02-07"   # Sun Chinese New Year Holiday
+  - "2027-02-08"   # Mon Chinese New Year Holiday
+  - "2027-02-24"   # Wed Nuzul Al-Quran
+  - "2027-03-10"   # Wed Hari Raya Aidilfitri
+  - "2027-03-11"   # Thu Hari Raya Aidilfitri Holiday
+  - "2027-05-01"   # Sat Labour Day
+  - "2027-05-17"   # Mon Hari Raya Haji
+  - "2027-05-20"   # Thu Wesak Day
+  - "2027-06-06"   # Sun Awal Muharram
+  - "2027-06-07"   # Mon Agong's Birthday / Awal Muharram Holiday
+  - "2027-08-15"   # Sun Prophet Muhammad's Birthday
+  - "2027-08-16"   # Mon Prophet Muhammad's Birthday Holiday
+  - "2027-08-31"   # Tue Merdeka Day
+  - "2027-09-16"   # Thu Malaysia Day
+  - "2027-10-28"   # Thu Deepavali
+  - "2027-12-11"   # Sat Sultan of Selangor's Birthday
+  - "2027-12-25"   # Sat Christmas Day
+  # ---- 2028（来源表格注明为预估，官方公布后请核对） ----
+  - "2028-01-01"   # Sat New Year's Day
+  - "2028-01-26"   # Wed Chinese New Year
+  - "2028-01-27"   # Thu Chinese New Year Holiday
+  - "2028-02-13"   # Sun Thaipusam / Nuzul Al-Quran
+  - "2028-02-14"   # Mon Thaipusam Holiday / Nuzul Al-Quran Holiday
+  - "2028-02-27"   # Sun Hari Raya Aidilfitri
+  - "2028-02-28"   # Mon Hari Raya Aidilfitri Holiday
+  - "2028-02-29"   # Tue Hari Raya Aidilfitri Holiday
+  - "2028-05-01"   # Mon Labour Day
+  - "2028-05-05"   # Fri Hari Raya Haji
+  - "2028-05-09"   # Tue Wesak Day
+  - "2028-05-25"   # Thu Awal Muharram
+  - "2028-06-05"   # Mon Agong's Birthday
+  - "2028-08-03"   # Thu Prophet Muhammad's Birthday
+  - "2028-08-31"   # Thu Merdeka Day
+  - "2028-09-16"   # Sat Malaysia Day
+  - "2028-10-17"   # Tue Deepavali
+  - "2028-12-11"   # Mon Sultan of Selangor's Birthday
+  - "2028-12-25"   # Mon Christmas Day
