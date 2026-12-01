@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChevronDown, Gauge, Leaf, Zap } from 'lucide-react'
 import type { AppConfig, ChargerState } from '../types'
 import { api, ApiError } from '../lib/api'
@@ -18,18 +18,30 @@ export function ModeToggle({ state, config, online }: { state: ChargerState | nu
         { id: 'fast', label: '快充', icon: Zap, amps: presets[presets.length - 1] },
       ].filter((m, i, arr) => arr.findIndex((x) => x.amps === m.amps) === i)
     : []
-  const active = pending ?? state?.current_limit_a ?? null
+  const reported = state?.current_limit_a ?? null
+  const active = pending ?? reported
+
+  // Keep showing the requested value until the charger itself reports it, so the
+  // highlight doesn't bounce back to the old mode while the device is still applying.
+  useEffect(() => {
+    if (pending != null && reported === pending) setPending(null)
+  }, [pending, reported])
+  // Safety net: if the device never confirms, fall back to the real value.
+  useEffect(() => {
+    if (pending == null) return
+    const t = setTimeout(() => setPending(null), 10_000)
+    return () => clearTimeout(t)
+  }, [pending])
 
   const set = async (amps: number) => {
-    if (amps === state?.current_limit_a) return
+    if (amps === reported) return
     setPending(amps)
     try {
       await api.setCurrent(amps)
       toast(`电流已设为 ${amps} A`, 'success')
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : '设置失败', 'error')
-    } finally {
       setPending(null)
+      toast(e instanceof ApiError ? e.message : '设置失败', 'error')
     }
   }
 

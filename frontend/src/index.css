@@ -22,7 +22,7 @@
   --color-serious: #f18a59;
   --color-crit: #dc3c3d;
   --color-crit-ink: #f07173;
-  --font-sans: "Manrope Variable", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-sans: "Manrope Variable", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
   --radius-4xl: 1.75rem;
 }
 
