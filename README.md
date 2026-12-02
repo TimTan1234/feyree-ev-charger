@@ -199,6 +199,7 @@ python scripts/test_byd.py             # 再加上 get_vehicle_realtime：elec_p
   心跳每 10 秒一次，状态轮询每 30 秒一次，长时间收不到数据就判定连接失效。任何错误都会关闭连接，再按指数退避重连；重连期间 API 返回 503。
 - **状态推导优先级**：故障位图非 0 → DP 101 `value_map` → DP 3 涂鸦标准 `work_state` → 功率大于 0 视为充电中。
 - **WebSocket**：新连接先收到一个 `snapshot`（状态、原始 DP、15 分钟功率历史、事件日志、映射表），之后增量推送 `state` / `raw` / `log` / `mapping` 事件。
+  启用令牌验证时，`/ws` 优先使用 `Authorization: Bearer <token>` 请求头，未提供 Bearer 令牌时可使用 `?token=` 查询参数。
 
 ### REST API
 
@@ -213,12 +214,12 @@ python scripts/test_byd.py             # 再加上 get_vehicle_realtime：elec_p
 | POST | `/api/charge/duration-limit` | `{"hours": 4}`，0 表示不限制 |
 | GET / POST | `/api/mapping` · `/api/mapping/reload` | 查看 / 热加载 DP 映射 |
 | POST | `/api/mock/{plug,unplug,fault,clear_fault}` | 仅 Mock 模式 |
-| WS | `/ws` | 实时推送（设置了令牌时用 `?token=`） |
+| WS | `/ws` | 实时推送（支持 Bearer 请求头和 `?token=`） |
 
 ## PWA 与安全提示
 
-- iOS Safari 用「分享 → 添加到主屏幕」即可全屏使用。
-- Android Chrome 的「安装应用」和 Service Worker **要求 HTTPS**（`localhost` 除外）。
-  在局域网里用 `http://192.168.x.x` 访问也能用，只是不会离线缓存。想完整安装，可以在前面加一层 HTTPS 反向代理（Caddy、Nginx Proxy Manager、Tailscale Serve 等）。
+- 在 `frontend/` 运行 `npm ci && npm run build` 生成 `frontend/dist`，由 FastAPI 提供页面、应用清单和 Service Worker。Docker 镜像会自动执行前端构建。
+- 请用设备信任的 **HTTPS** 地址打开应用（本机测试也可用 `http://localhost`）。Android Chrome 可点页面上的「安装应用」，也可从浏览器菜单安装。iOS Safari 用「分享 → 添加到主屏幕」。
+- 手机通过 `http://192.168.x.x` 访问时可以使用网页。要启用安装和离线缓存，请在充电服务前配置 HTTPS 反向代理，例如 Caddy、Nginx Proxy Manager 或 Tailscale Serve。
 - 这个服务能直接开关 7 kW 的大功率设备，**不要不设 `API_TOKEN` 就暴露到公网**。远程访问建议用 VPN（Tailscale / WireGuard）。
 - 后端只能跑**单 worker**（Dockerfile 已固定），否则多个进程会抢设备唯一的 TCP 连接。

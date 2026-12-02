@@ -1,7 +1,9 @@
+import logging
 import time
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from app.main import app
 
@@ -139,19 +141,57 @@ def test_cost_in_state(client):
 
 
 def test_api_token(client, monkeypatch):
-    from starlette.websockets import WebSocketDisconnect
-
-    from app.main import app as a
-
-    monkeypatch.setattr(a.state.charger.settings, "api_token", "s3cret")
+    monkeypatch.setattr(app.state.charger.settings, "api_token", "s3cret")
     assert client.get("/api/config").status_code == 401
     assert client.get("/api/config", headers={"Authorization": "Bearer s3cret"}).status_code == 200
     assert client.get("/api/health").json()["auth_required"] is True
-    with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect("/ws") as ws:
-            ws.receive_json()
-    with client.websocket_connect("/ws?token=s3cret") as ws:
+
+
+@pytest.mark.parametrize(
+    ("path", "headers"),
+    [
+        ("/ws?token=wrong", {"Authorization": "bEaReR s3cret"}),
+        ("/ws?token=s3cret", {}),
+    ],
+)
+def test_ws_token_accepted(client, monkeypatch, path, headers):
+    monkeypatch.setattr(app.state.charger.settings, "api_token", "s3cret")
+    with client.websocket_connect(path, headers=headers) as ws:
         assert ws.receive_json()["type"] == "snapshot"
+
+
+@pytest.mark.parametrize(
+    ("path", "headers"),
+    [
+        ("/ws?token=s3cret", {"Authorization": "Bearer wrong"}),
+        ("/ws", {}),
+    ],
+)
+def test_ws_token_rejected(client, monkeypatch, path, headers):
+    monkeypatch.setattr(app.state.charger.settings, "api_token", "s3cret")
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with client.websocket_connect(path, headers=headers) as ws:
+            ws.receive_json()
+    assert exc.value.code == 4401
+
+
+def test_non_ascii_token_returns_401(client, monkeypatch):
+    monkeypatch.setattr(app.state.charger.settings, "api_token", "s3cret")
+    assert client.get("/api/config", params={"token": "tökén-ü"}).status_code == 401
+
+
+def test_uvicorn_logs_mask_query_tokens(client, monkeypatch, caplog):
+    access = logging.getLogger("uvicorn.access")
+    error = logging.getLogger("uvicorn.error")
+    for logger in (access, error):
+        monkeypatch.setattr(logger, "propagate", True)
+        caplog.set_level(logging.INFO, logger=logger.name)
+
+    access.info('%s - "%s %s HTTP/%s" %d', "test", "GET", "/api/config?token=rest-secret", "1.1", 200)
+    error.info('%s - "WebSocket %s" [accepted]', "test", "/ws?token=ws-secret&other=1")
+    assert 'GET /api/config?token=*** HTTP/1.1' in caplog.text
+    assert 'WebSocket /ws?token=***&other=1' in caplog.text
+    assert "rest-secret" not in caplog.text and "ws-secret" not in caplog.text
 
 
 def test_vehicle_mock_end_to_end(client):

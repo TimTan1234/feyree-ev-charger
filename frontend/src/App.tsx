@@ -6,6 +6,7 @@ import { useCharger } from './lib/useCharger'
 import { ToastProvider } from './lib/toast'
 import { BottomNav, VIEWS, type View } from './components/BottomNav'
 import { DebugDrawer } from './components/DebugDrawer'
+import { InstallApp } from './components/InstallApp'
 import { ChargeView } from './views/ChargeView'
 import { MonitorView } from './views/MonitorView'
 import { ScheduleView } from './views/ScheduleView'
@@ -92,6 +93,7 @@ function Dashboard() {
           {unknownCount > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 grid size-4 place-items-center rounded-full bg-warn text-[10px] font-bold text-black">{unknownCount}</span>}
         </button>
       </header>
+      <InstallApp />
 
       <main className="mx-auto max-w-md px-4 pb-32 pt-4">
         {view === 'charge' && <ChargeView state={s} config={config} online={online} vehicle={store.vehicle} timer={store.timer} />}

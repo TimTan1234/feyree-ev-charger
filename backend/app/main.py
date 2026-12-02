@@ -3,12 +3,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.requests import HTTPConnection
 
 from .dp_mapping import DpMapping
 from .charge_timer import ChargeTimer
@@ -20,6 +22,22 @@ from .providers import ChargerError, ChargerProvider, create_provider
 from .settings import Settings, get_settings
 
 log = logging.getLogger("charger")
+_token_query = re.compile(r"([?&]token=)[^&\s\"']*")
+
+
+class TokenLogFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = _token_query.sub(r"\1***", record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                _token_query.sub(r"\1***", arg) if isinstance(arg, str) else arg
+                for arg in record.args
+            )
+        return True
+
+
+_token_log_filter = TokenLogFilter()
 
 
 # ============================================================================ app state
@@ -34,6 +52,8 @@ class AppState:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
+    for name in ("uvicorn.access", "uvicorn.error"):
+        logging.getLogger(name).addFilter(_token_log_filter)
     logging.basicConfig(
         level=settings.log_level.upper(),
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
@@ -79,13 +99,16 @@ def charger(request: Request) -> AppState:
     return request.app.state.charger
 
 
-def require_token(request: Request) -> None:
-    token = request.app.state.charger.settings.api_token
+def token_is_valid(connection: HTTPConnection, token: str) -> bool:
     if not token:
-        return
-    auth = request.headers.get("authorization", "")
-    supplied = auth[7:] if auth.lower().startswith("bearer ") else request.query_params.get("token", "")
-    if not secrets.compare_digest(supplied, token):
+        return True
+    auth = connection.headers.get("authorization", "")
+    supplied = auth[7:] if auth.lower().startswith("bearer ") else connection.query_params.get("token", "")
+    return secrets.compare_digest(supplied.encode("utf-8"), token.encode("utf-8"))
+
+
+def require_token(request: Request) -> None:
+    if not token_is_valid(request, charger(request).settings.api_token):
         raise HTTPException(status_code=401, detail="invalid or missing API token")
 
 
@@ -272,7 +295,7 @@ app.include_router(api)
 @app.websocket("/ws")
 async def ws_endpoint(ws: WebSocket):
     st: AppState = ws.app.state.charger
-    if st.settings.api_token and not secrets.compare_digest(ws.query_params.get("token", ""), st.settings.api_token):
+    if not token_is_valid(ws, st.settings.api_token):
         await ws.close(code=4401)
         return
     await ws.accept()
