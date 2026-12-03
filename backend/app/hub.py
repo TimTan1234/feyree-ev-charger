@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 from collections import deque
+from pathlib import Path
 from typing import Any
 
 from .providers import ChargerProvider
@@ -17,9 +18,9 @@ CLIENT_QUEUE_SIZE = 256
 
 
 class Hub:
-    def __init__(self, provider: ChargerProvider, history_minutes: int, tariff: Tariff):
+    def __init__(self, provider: ChargerProvider, history_minutes: int, tariff: Tariff, data_dir: Path):
         self.provider = provider
-        self.cost = CostTracker(tariff)
+        self.cost = CostTracker(tariff, data_dir / "daily_charging.json")
         self.vehicle: Any = None  # VehicleService | None
         self.timer: Any = None    # ChargeTimer
         self.history: deque[tuple[float, float]] = deque(maxlen=int(history_minutes * 60 / HISTORY_STEP_S))
@@ -32,7 +33,7 @@ class Hub:
         etype = event.get("type")
         if etype == "state":
             data = event["data"]
-            self.cost.update(data.get("session_energy_kwh"), data.get("updated_at"))
+            self.cost.update(data.get("session_energy_kwh"), data.get("updated_at"), connected=data["connected"])
             data["cost"] = self.cost.snapshot()
             ts, kw = data["updated_at"], data.get("power_kw")
             if kw is not None and (not self.history or ts - self.history[-1][0] >= HISTORY_STEP_S):

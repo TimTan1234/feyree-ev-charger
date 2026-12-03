@@ -18,6 +18,13 @@ export interface ScheduleInfo {
 
 export type TariffPeriod = 'peak' | 'offpeak' | 'flat'
 
+export interface DailyCharge {
+  date: string
+  kwh: number | null
+  cost: number | null
+  currency: string
+}
+
 export interface CostInfo {
   enabled: boolean
   currency: string
@@ -28,6 +35,7 @@ export interface CostInfo {
   energy_rate_sen: number
   next_change_at: number | null
   next_period: TariffPeriod | null
+  daily?: DailyCharge[]
   session: {
     by_period: Partial<Record<TariffPeriod, { kwh: number; rate_sen: number; cost: number }>>
     kwh: number

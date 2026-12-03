@@ -3,6 +3,7 @@ import type { ChargerState } from '../types'
 import { fmt } from '../lib/format'
 import { StatCard } from '../components/Card'
 import { PowerChart } from '../components/PowerChart'
+import { DailyChargeChart } from '../components/DailyChargeChart'
 
 const TEMP_WARN = 60
 const TEMP_CRIT = 75
@@ -41,6 +42,7 @@ export function MonitorView({ state, history }: { state: ChargerState | null; hi
         <StatCard icon={<Activity className="size-5" strokeWidth={2.4} />} label="电流" value={fmt(state?.current_a, 1)} unit="A" />
       </div>
       <PowerChart history={history} />
+      <DailyChargeChart days={state?.cost?.daily} />
     </div>
   )
 }

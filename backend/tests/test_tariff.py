@@ -87,3 +87,38 @@ def test_afa_by_month_and_cross_month_session():
 
 def test_christmas_2026_is_offpeak():
     assert T.period_at(ts("2026-12-25 15:00")) == "offpeak"  # Friday, public holiday
+
+
+def test_daily_history_tracks_midnight_rates_and_session_resets(tmp_path):
+    path = tmp_path / "daily_charging.json"
+    tracker = CostTracker(T, path)
+    tracker.update(2.0, ts("2026-11-30 21:58"))
+    tracker.update(3.0, ts("2026-11-30 21:59"))
+    tracker.update(4.0, ts("2026-11-30 22:01"))
+    tracker.update(5.0, ts("2026-12-01 00:01"))
+    tracker.update(0.0, ts("2026-12-01 00:02"))
+    tracker.update(0.5, ts("2026-12-01 00:03"))
+
+    restarted = CostTracker(T, path)
+    restarted.update(0.5, ts("2026-12-01 00:04"))
+    restarted.update(1.0, ts("2026-12-01 00:05"))
+    missing, november, december = restarted.snapshot(ts("2026-12-01 00:05"))["daily"][-3:]
+    assert missing["kwh"] is None
+    assert november["date"] == "2026-11-30" and november["kwh"] == 2
+    assert november["cost"] == pytest.approx(
+        (T.total_rate_sen("peak", "2026-11") + T.total_rate_sen("offpeak", "2026-11")) / 100
+    )
+    assert december["date"] == "2026-12-01" and december["kwh"] == 2
+    assert december["cost"] == pytest.approx(2 * T.total_rate_sen("offpeak", "2026-12") / 100)
+
+
+def test_daily_history_keeps_energy_without_a_tariff_and_skips_offline_days(tmp_path):
+    tracker = CostTracker(Tariff(), tmp_path / "daily_charging.json")
+    tracker.update(0.0, ts("2026-12-01 22:00"))
+    tracker.update(2.0, ts("2026-12-01 22:10"))
+    tracker.update(2.0, ts("2026-12-02 00:01"), connected=False)
+    tracker.update(3.0, ts("2026-12-03 00:01"))
+    recorded, offline, reconnected = tracker.snapshot(ts("2026-12-03 00:02"))["daily"][-3:]
+    assert recorded["kwh"] == 2.0 and recorded["cost"] is None
+    assert offline["kwh"] is None
+    assert reconnected["kwh"] == 0

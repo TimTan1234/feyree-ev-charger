@@ -6,7 +6,9 @@ crosses 22:00 is split correctly between Peak and Off-Peak.
 """
 from __future__ import annotations
 
+import json
 import logging
+import math
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -150,21 +152,74 @@ class Tariff:
 class CostTracker:
     """Books session-energy increments into ToU periods and prices them."""
 
-    def __init__(self, tariff: Tariff):
+    def __init__(self, tariff: Tariff, daily_path: Path | None = None):
         self.tariff = tariff
         self.kwh: dict[tuple[str, str], float] = {}  # (period, "YYYY-MM") -> kWh
         self.last_energy: float | None = None
         self.estimated = False
+        self.daily_path = daily_path
+        self._daily_last_energy: float | None = None
+        self.daily: dict[str, dict[str, Any]] = {}
+        if daily_path is not None:
+            try:
+                self.daily = json.loads(daily_path.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                pass
+            except (OSError, ValueError):
+                log.exception("cannot load daily charging history")
+
+    def _record_day(self, kwh: float, ts: float) -> None:
+        path = self.daily_path
+        if path is None:
+            return
+        tariff = self.tariff
+        day = datetime.fromtimestamp(ts, tariff.tz).date().isoformat()
+        row = self.daily.get(day)
+        if row is not None and not kwh:
+            return
+        if row is None:
+            row = self.daily[day] = {"kwh": 0.0, "cost": 0.0, "currency": tariff.currency}
+        row["kwh"] += kwh
+        if kwh and row["cost"] is not None:
+            if not tariff.enabled or row["currency"] != tariff.currency:
+                row["cost"] = None
+            else:
+                rate = tariff.total_rate_sen(tariff.period_at(ts), tariff.month_key(ts))
+                row["cost"] += kwh * rate / 100
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            temp = path.with_suffix(".tmp")
+            temp.write_text(json.dumps(self.daily), encoding="utf-8")
+            temp.replace(path)
+        except OSError:
+            log.exception("cannot save daily charging history")
+
+    def _daily_snapshot(self, ts: float) -> list[dict[str, Any]]:
+        today = datetime.fromtimestamp(ts, self.tariff.tz).date()
+        days = [(today - timedelta(days=offset)).isoformat() for offset in range(27, -1, -1)]
+        return [
+            {"date": day, **self.daily.get(day, {"kwh": None, "cost": None, "currency": self.tariff.currency})}
+            for day in days
+        ]
 
     def _book(self, kwh: float, ts: float) -> None:
         key = (self.tariff.period_at(ts), self.tariff.month_key(ts))
         self.kwh[key] = self.kwh.get(key, 0.0) + kwh
 
-    def update(self, session_energy_kwh: float | None, ts: float | None = None) -> None:
+    def update(self, session_energy_kwh: float | None, ts: float | None = None, *, connected: bool = True) -> None:
+        if not connected:
+            self._daily_last_energy = None
         if session_energy_kwh is None:
             return
         ts = time.time() if ts is None else ts
         e = float(session_energy_kwh)
+        if not math.isfinite(e) or e < 0:
+            return
+        # A first reading may include energy delivered before startup. Use it only as a baseline.
+        if connected:
+            previous = self._daily_last_energy
+            self._record_day(max(0.0, e - previous) if previous is not None else 0.0, ts)
+            self._daily_last_energy = e
         if self.last_energy is None or e < self.last_energy - 1e-9:
             # first observation (e.g. after a backend restart) or a new session (energy reset on unplug)
             self.kwh = {}
@@ -199,6 +254,7 @@ class CostTracker:
             "energy_rate_sen": t.energy_rate_sen(period),
             "next_change_at": nxt[0] if nxt else None,
             "next_period": nxt[1] if nxt else None,
+            "daily": self._daily_snapshot(ts),
             "session": {
                 "by_period": by_period,
                 "kwh": round(sum(self.kwh.values()), 4),

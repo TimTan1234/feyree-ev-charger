@@ -70,7 +70,7 @@ async def lifespan(app: FastAPI):
     st = AppState()
     tariff = Tariff.load(settings.tariff_path)
     st.settings, st.provider = settings, provider
-    st.hub = Hub(provider, settings.history_minutes, tariff)
+    st.hub = Hub(provider, settings.history_minutes, tariff, settings.data_dir)
     app.state.charger = st
     log.info("mode=%s mapping=%s", provider.name, settings.dp_mapping_path)
     await provider.start()
