@@ -1,14 +1,30 @@
 import { useEffect, useState } from 'react'
 import type { MyTNBBilling } from '../types'
-import { api } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 import { Card } from './Card'
 
 const rm = new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR' })
 const syncTime = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 const money = (value: number | null) => value === null ? '—' : rm.format(value)
 
+const statusMessage = {
+  loading: '正在读取账单状态。',
+  disabled: '云端账单未启用。请在服务端 .env 设置 MYTNB_ENABLED=true 后重建容器。',
+  configuration_required: '请检查服务端的 myTNB 邮箱、密码、合约账号和 API_TOKEN。',
+  unavailable: '暂时无法同步 myTNB，请检查服务端日志。系统会自动重试。',
+  unsupported: '当前后端未提供 myTNB 接口，请拉取新版并重建容器。',
+  unauthorized: '账单接口未授权，请检查充电桩的 API_TOKEN。',
+  unreachable: '无法读取账单状态，系统会自动重试。',
+}
+
+type BillingView = MyTNBBilling | {
+  status: 'loading' | 'unsupported' | 'unauthorized' | 'unreachable'
+  source?: never
+  reading?: never
+}
+
 export function MyTNBBillingCard() {
-  const [bill, setBill] = useState<MyTNBBilling>()
+  const [bill, setBill] = useState<BillingView>({ status: 'loading' })
 
   useEffect(() => {
     let disposed = false
@@ -21,10 +37,16 @@ export function MyTNBBillingCard() {
       try {
         const snapshot = await api.mytnbBilling()
         enabled = snapshot.status !== 'disabled'
-        if (!disposed) setBill(snapshot)
-      } catch {
-        if (!disposed) setBill((previous) =>
-          previous?.reading ? { ...previous, status: 'stale' } : previous)
+        if (!disposed) setBill(snapshot.status ? snapshot : { status: 'unsupported' })
+      } catch (error) {
+        if (disposed) return
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          setBill({ status: 'unauthorized' })
+        } else if (error instanceof ApiError && error.status === 404) {
+          setBill({ status: 'unsupported' })
+        } else {
+          setBill((previous) => previous.reading ? { ...previous, status: 'stale' } : { status: 'unreachable' })
+        }
       } finally {
         inFlight = false
       }
@@ -40,7 +62,6 @@ export function MyTNBBillingCard() {
     }
   }, [])
 
-  if (!bill || bill.status === 'disabled') return null
   const reading = bill.reading
   return (
     <Card title="myTNB 全户电费" aside={
@@ -67,10 +88,8 @@ export function MyTNBBillingCard() {
           </div>
         </>
       ) : (
-        <p className="text-sm text-ink-2">
-          {bill.status === 'loading' ? '正在同步账单。' :
-            bill.status === 'configuration_required' ? '请在服务端配置 myTNB 账号和 API 令牌。' :
-              '暂时无法同步账单，将自动重试。'}
+        <p role="status" className="text-sm text-ink-2">
+          {bill.status === 'ready' || bill.status === 'stale' ? statusMessage.unavailable : statusMessage[bill.status]}
         </p>
       )}
     </Card>

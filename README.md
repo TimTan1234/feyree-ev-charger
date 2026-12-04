@@ -156,7 +156,9 @@ npm run dev                    # http://localhost:5173，/api 与 /ws 自动代�
 
 ### myTNB 全户电费
 
-在服务端 `.env` 设置 `MYTNB_ENABLED=true`、`MYTNB_EMAIL`、`MYTNB_PASSWORD`、`MYTNB_ACCOUNT_NUMBER` 和 `API_TOKEN`，然后重启服务。请使用关联了智能电表的 myTNB 合约账号。若该账号以非户主身份关联，设置 `MYTNB_ACCOUNT_IS_OWNER=false`。`MOCK_MODE=true` 时使用模拟账单。
+在服务端 `.env` 设置 `MYTNB_ENABLED=true`、`MYTNB_EMAIL`、`MYTNB_PASSWORD`、`MYTNB_ACCOUNT_NUMBER` 和 `API_TOKEN`。请使用关联了智能电表的 myTNB 合约账号。若该账号以非户主身份关联，设置 `MYTNB_ACCOUNT_IS_OWNER=false`。`MOCK_MODE=true` 时使用模拟账单。
+
+Docker 部署更新代码后，在项目目录运行 `docker compose up -d --build --force-recreate ev-charger`，让容器装载新版前后端和 `.env`。仅重启现有容器不会重新读取 `.env`。
 
 「预约 / 电价」页面显示 TNB 当前账单周期的全户累计用电、累计费用和预计本期账单。账单周期以 TNB 为准。默认每 15 分钟同步一次（`MYTNB_POLL_INTERVAL_SECONDS`，最短 300 秒），数据更新速度取决于 myTNB。费用是 TNB 上报的账期数据，充电桩用电费用仍由本地电价配置单独计算。上游连接要求马来西亚 IP，详情见 [python-mytnb 文档](https://pypi.org/project/python-mytnb/)。
 
