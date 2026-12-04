@@ -154,6 +154,20 @@ npm run dev                    # http://localhost:5173，/api 与 /ws 自动代�
 
 > 表中的数值来自 TNB 2025 年 7 月起的家用电价。请以 TNB 官网或你的电费账单为准，尤其是容量费、网络费和每月变动的 AFA。
 
+### myTNB 全户电费
+
+在服务端 `.env` 设置 `MYTNB_ENABLED=true`、`MYTNB_EMAIL`、`MYTNB_PASSWORD`、`MYTNB_ACCOUNT_NUMBER` 和 `API_TOKEN`，然后重启服务。请使用关联了智能电表的 myTNB 合约账号。若该账号以非户主身份关联，设置 `MYTNB_ACCOUNT_IS_OWNER=false`。`MOCK_MODE=true` 时使用模拟账单。
+
+「预约 / 电价」页面显示 TNB 当前账单周期的全户累计用电、累计费用和预计本期账单。账单周期以 TNB 为准。默认每 15 分钟同步一次（`MYTNB_POLL_INTERVAL_SECONDS`，最短 300 秒），数据更新速度取决于 myTNB。费用是 TNB 上报的账期数据，充电桩用电费用仍由本地电价配置单独计算。上游连接要求马来西亚 IP，详情见 [python-mytnb 文档](https://pypi.org/project/python-mytnb/)。
+
+其他项目可设置独立的只读 `MYTNB_API_TOKEN`，通过 HTTPS 调用：
+
+```sh
+curl -H "Authorization: Bearer ${MYTNB_API_TOKEN}" https://your-charger.example/api/mytnb/billing
+```
+
+`GET /api/mytnb/billing` 也接受充电桩的 `API_TOKEN`。接口返回已同步的快照。可从 `reading` 读取 `current_cost_rm`、`current_usage_kwh`、`projected_cost_rm`、`cycle_start_date` 和 `fetched_at`（UTC）。`status` 区分 `ready`（已同步）、`stale`（更新失败，仍有上次数据）、`unavailable`（暂无可用数据）、`loading`、`configuration_required` 和 `disabled`。`source` 可用来识别 `mock` 模拟账单。
+
 ## BYD 车辆电量（pybyd）与目标电量自动停充
 
 通过 [pyBYD](https://github.com/jkaberg/pyBYD) 从比亚迪云端读取车辆电量（SoC）、续航和充电状态，用来实现「充到目标电量自动停充」。

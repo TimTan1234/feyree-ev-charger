@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from typing_extensions import Annotated
 
@@ -55,6 +55,13 @@ class Settings(BaseSettings):
 
     # ---- cost (TNB ToU tariff) -------------------------------------------
     tariff_path: Path = ROOT_DIR / "config" / "tariff.yaml"
+    mytnb_enabled: bool = False
+    mytnb_email: str = ""
+    mytnb_password: SecretStr = SecretStr("")
+    mytnb_account_number: str = ""
+    mytnb_account_is_owner: bool = True
+    mytnb_api_token: SecretStr = SecretStr("")
+    mytnb_poll_interval_seconds: int = Field(default=900, ge=300)
 
     # ---- vehicle (BYD via pybyd) -------------------------------------------
     # BYD_ENABLED=false: no vehicle feature at all (card hidden, nothing polled).

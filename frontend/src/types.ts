@@ -18,6 +18,19 @@ export interface ScheduleInfo {
 
 export type TariffPeriod = 'peak' | 'offpeak' | 'flat'
 
+export interface MyTNBBilling {
+  source: 'mytnb' | 'mock'
+  status: 'disabled' | 'configuration_required' | 'loading' | 'ready' | 'stale' | 'unavailable'
+  reading: {
+    currency: 'MYR'
+    current_cost_rm: number | null
+    current_usage_kwh: number | null
+    projected_cost_rm: number | null
+    cycle_start_date: string | null
+    fetched_at: string
+  } | null
+}
+
 export interface DailyCharge {
   date: string
   kwh: number | null

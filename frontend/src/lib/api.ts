@@ -1,4 +1,4 @@
-import type { AppConfig, ChargeTimerSnapshot, MappingInfo, ScheduleInfo, VehicleSnapshot } from '../types'
+import type { AppConfig, ChargeTimerSnapshot, MappingInfo, MyTNBBilling, ScheduleInfo, VehicleSnapshot } from '../types'
 
 const TOKEN_KEY = 'ev.apiToken'
 export const getToken = () => localStorage.getItem(TOKEN_KEY) ?? ''
@@ -34,6 +34,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const api = {
   config: () => request<AppConfig>('GET', '/config'),
+  mytnbBilling: () => request<MyTNBBilling>('GET', '/mytnb/billing'),
   start: () => request<{ result: string }>('POST', '/charge/start'),
   stop: () => request<{ result: string }>('POST', '/charge/stop'),
   setCurrent: (amps: number) => request<{ current_limit_a: number }>('POST', '/charge/current', { amps }),

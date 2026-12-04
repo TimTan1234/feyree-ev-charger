@@ -8,13 +8,15 @@ import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response, Security, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.requests import HTTPConnection
 
 from .dp_mapping import DpMapping
 from .charge_timer import ChargeTimer
 from .hub import Hub
+from .mytnb_billing import BillingSnapshot, MyTNBBilling
 from .tariff import Tariff
 from .vehicle import VehicleService, create_vehicle_service
 from .models import ChargeTimerRequest, CurrentRequest, DurationLimitRequest, ScheduleRequest, TargetSocRequest
@@ -47,6 +49,7 @@ class AppState:
     hub: Hub
     vehicle: VehicleService | None
     timer: ChargeTimer
+    mytnb: MyTNBBilling
 
 
 @asynccontextmanager
@@ -82,9 +85,12 @@ async def lifespan(app: FastAPI):
     if st.vehicle is not None:
         log.info("vehicle: %s (%s)", settings.vehicle_name, st.vehicle.provider.name)
         await st.vehicle.start()
+    st.mytnb = MyTNBBilling(settings)
+    st.mytnb.start()
     try:
         yield
     finally:
+        await st.mytnb.stop()
         if st.vehicle is not None:
             await st.vehicle.stop()
         await st.timer.stop()
@@ -259,6 +265,27 @@ async def reload_mapping(request: Request):
 async def get_tariff(request: Request):
     st = charger(request)
     return {"tariff": st.hub.cost.tariff.describe(), "cost": st.hub.cost.snapshot()}
+
+
+_billing_bearer = HTTPBearer(auto_error=False, scheme_name="BillingBearer")
+
+
+@app.get("/api/mytnb/billing", response_model=BillingSnapshot, tags=["myTNB"])
+async def get_mytnb_billing(
+    request: Request,
+    response: Response,
+    auth: HTTPAuthorizationCredentials | None = Security(_billing_bearer),
+) -> BillingSnapshot:
+    """Read the latest current-cycle billing snapshot without requesting a cloud refresh."""
+    st = charger(request)
+    allowed = tuple(filter(None, (st.settings.api_token, st.settings.mytnb_api_token.get_secret_value())))
+    if allowed and (auth is None or not any(
+        secrets.compare_digest(auth.credentials.encode("utf-8"), token.encode("utf-8")) for token in allowed
+    )):
+        raise HTTPException(status_code=401, detail="invalid or missing billing token",
+                            headers={"WWW-Authenticate": "Bearer"})
+    response.headers["Cache-Control"] = "no-store"
+    return st.mytnb.snapshot
 
 
 @api.post("/reload")
