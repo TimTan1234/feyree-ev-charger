@@ -130,6 +130,28 @@ def test_mock_actions_and_ws(client):
     assert r.status_code == 200 and r.json()["tariff"]["currency"] == "RM"
 
 
+def test_only_panel_refresh_wakes_charger(client, monkeypatch):
+    refreshes = []
+    monkeypatch.setattr(app.state.charger.provider, "request_refresh", lambda: refreshes.append(True))
+
+    def ping(ws):
+        ws.send_text("ping")
+        for _ in range(50):  # state updates may arrive before the pong
+            if ws.receive_json()["type"] == "pong":
+                return
+        pytest.fail("missing WebSocket pong")
+
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["type"] == "snapshot"
+        client.get("/api/health")
+        client.get("/api/state")
+        ping(ws)
+        assert refreshes == []
+        ws.send_text("refresh")
+        ping(ws)
+        assert refreshes == [True]
+
+
 def test_cost_in_state(client):
     wait_for(client, lambda s: s["status"] == "plugged_in")
     client.post("/api/charge/start")

@@ -74,6 +74,9 @@ class ChargerProvider(ABC):
     async def get_state(self) -> ChargerState:
         return self.state
 
+    def request_refresh(self) -> None:
+        """Request an immediate status update. Simulated providers already push live data."""
+
     def get_raw(self) -> RawSnapshot:
         return self.raw
 

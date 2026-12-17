@@ -5,6 +5,7 @@ Only one client at a time — like a real device. ``drop_clients()`` simulates a
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import socket
 import struct
@@ -19,11 +20,12 @@ V33_HEADER = b"3.3" + b"\0" * 12
 
 
 class FakeTuyaDevice:
-    def __init__(self, dev_id: str, key: str, dps: dict, push_interval: float = 0.3):
+    def __init__(self, dev_id: str, key: str, dps: dict, push_interval: float | None = 0.3):
         self.dev_id = dev_id
         self.cipher = AESCipher(key.encode())
         self.dps = {str(k): v for k, v in dps.items()}
         self.received: list[dict] = []
+        self.commands: list[int] = []
         self.push_interval = push_interval
         self.sock = socket.socket()
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -36,7 +38,13 @@ class FakeTuyaDevice:
         self._stop = threading.Event()
         self._seq = 0
         threading.Thread(target=self._accept_loop, daemon=True).start()
-        threading.Thread(target=self._push_loop, daemon=True).start()
+        if push_interval is not None:
+            threading.Thread(target=self._push_loop, daemon=True).start()
+
+    @property
+    def connected(self) -> bool:
+        with self._lock:
+            return self._client is not None
 
     # ------------------------------------------------------------------ helpers
     def _frame(self, cmd: int, body: bytes) -> bytes:
@@ -70,6 +78,8 @@ class FakeTuyaDevice:
     def close(self) -> None:
         self._stop.set()
         self.drop_clients()
+        with contextlib.suppress(OSError):
+            self.sock.shutdown(socket.SHUT_RDWR)  # unblock accept() in the server thread
         self.sock.close()
 
     # ------------------------------------------------------------------ loops
@@ -117,6 +127,7 @@ class FakeTuyaDevice:
                 self._client = None
 
     def _handle(self, cmd: int, payload: bytes) -> None:
+        self.commands.append(cmd)
         if cmd == 9:  # heartbeat
             self._send(9, None)
             return

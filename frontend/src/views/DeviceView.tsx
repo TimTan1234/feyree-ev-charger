@@ -6,9 +6,10 @@ import { DeviceInfo } from '../components/DeviceInfo'
 const WS_LABEL: Record<WsStatus, string> = { connecting: '连接中', open: '实时连接', closed: '重连中', unauthorized: '未授权' }
 
 export function DeviceView({ state, config, ws, onOpenDebug }: { state: ChargerState | null; config: AppConfig | null; ws: WsStatus; onOpenDebug: () => void }) {
+  const standby = config?.mock_mode === false && state?.status === 'idle'
   const rows: [string, string, boolean][] = [
     ['服务器推送', WS_LABEL[ws], ws === 'open'],
-    ['充电桩连接', state?.connected ? '在线' : '离线', !!state?.connected],
+    ['充电桩连接', !state?.connected ? '离线' : standby ? '待机（短连接）' : '在线', !!state?.connected],
     ['驱动模式', config ? (config.mock_mode ? 'Mock 模拟' : 'TinyTuya 局域网') : '—', true],
   ]
   return (

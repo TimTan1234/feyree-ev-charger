@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     # ---- connection robustness (real device) -----------------------------
     reconnect_min_delay: float = 1.0
     reconnect_max_delay: float = 60.0
+    idle_poll_interval: float = Field(default=120.0, gt=0, allow_inf_nan=False)
     heartbeat_interval: float = 10.0
     poll_interval: float = 30.0
     socket_timeout: float = 1.0

@@ -73,7 +73,7 @@ function Dashboard() {
       <header className="mx-auto flex max-w-md items-center justify-between px-4 pt-3">
         <span
           role="img"
-          aria-label={linkOk ? '已连接：实时推送正常，设备在线' : online ? '设备离线' : '与服务器的连接已断开'}
+          aria-label={linkOk ? '服务器已连接，充电桩在线' : online ? '设备离线' : '与服务器的连接已断开'}
           className={`grid size-11 place-items-center rounded-full bg-card ring-1 ring-white/[0.06] ${linkOk ? 'text-accent' : 'text-crit-ink'}`}
         >
           {linkOk ? <Wifi className="size-5" aria-hidden /> : <WifiOff className="size-5" aria-hidden />}

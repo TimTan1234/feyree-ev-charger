@@ -338,6 +338,8 @@ async def ws_endpoint(ws: WebSocket):
             msg = await ws.receive_text()
             if msg == "ping":
                 await ws.send_text('{"type":"pong"}')
+            elif msg == "refresh":
+                st.provider.request_refresh()
 
     tasks = [asyncio.create_task(sender()), asyncio.create_task(receiver())]
     try:

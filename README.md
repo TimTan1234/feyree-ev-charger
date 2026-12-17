@@ -133,12 +133,23 @@ npm run dev                    # http://localhost:5173，/api 与 /ws 自动代�
 | `CURRENT_PRESETS` | 空 | 留空则用 yaml 中的 `current_limit_a.presets`，超出 min/max 的档位会自动过滤 |
 | `DELAY_STRATEGY` | `software` | `software`：后端定时器到点下发启动；`device`：写 DP 118（整数小时 0–15）；`auto`：整小时且已映射时用设备 DP。真机验证 DP 118/119 前保持 `software` |
 | `RECONNECT_MIN_DELAY` / `RECONNECT_MAX_DELAY` | `1` / `60` | 断线重连的指数退避区间（带 ±20% 抖动） |
+| `IDLE_POLL_INTERVAL` | `120` | 充电桩空闲时的短连接查询间隔，建议 120–300 秒 |
+| `POLL_INTERVAL` | `30` | 插枪后长连接上的状态查询间隔，建议 15–30 秒 |
+| `HEARTBEAT_INTERVAL` | `10` | 充电桩长连接的心跳间隔（秒），状态查询也会重置心跳计时 |
 | `TARIFF_PATH` | `config/tariff.yaml` | 电价配置文件（见下文「费用计算」） |
 | `BYD_ENABLED` | `false` | 车辆功能总开关（`.env.example` 中为 `true`，方便 Mock 预览） |
 | `BYD_POLL_INTERVAL_SECONDS` | `300` | 插枪 / 充电时读取车辆电量的间隔 |
 | `VEHICLE_BATTERY_KWH` | `71.8` | 用于估算到达目标电量的时间（M6 有 55.4 / 71.8 kWh 两种规格） |
 | `API_TOKEN` | 空 | 设置后 API 和 WS 都需要令牌；前端会弹出输入框 |
 | `MOCK_SPEED` | `1` | Mock 倍速 |
+
+### 真机充电桩的轮询策略
+
+- **未插枪**（`idle`，通常为 DP 101 的 `no_connet`）时，服务每 120 秒查一次状态，查完立即关闭 TCP 连接，期间不发送心跳。主动断开后仍显示上次成功读取的状态。
+- **打开控制台、切回前台或返回「充电」页**会即时查一次。待机时执行启停等控制操作会立即连接，先查状态，再通过同一连接下发指令。页面保持打开、浏览器心跳和健康检查都不会额外唤醒充电桩。
+- **检测到插枪后**保留连接接收推送，每 30 秒主动查询一次，期间每 10 秒保活。等待充电、正在充电、暂停等状态都会保持连接，直到检测到空闲。故障或状态未知时也保持监测。
+
+没有上述即时查询时，系统通常要等到下一次空闲轮询才能发现插枪，默认最多约 2 分钟。依赖充电桩状态的车辆电量读取和定时停充计时也会相应推迟。此策略只影响真机充电桩，车辆的查询间隔由 `BYD_POLL_INTERVAL_SECONDS` 单独控制。
 
 ## 费用计算（TNB 家用 ToU）
 
@@ -212,10 +223,10 @@ python scripts/test_byd.py             # 再加上 get_vehicle_realtime：elec_p
 
 - **Provider 模式**：`ChargerProvider` 定义 `get_state / start_charging / stop_charging / set_current / set_delay / cancel_delay / set_duration_limit / subscribe`。
   业务规则（防抖、范围校验、预约、状态推导）都在基类里；子类只负责发送原始 DP（`_send_dps`）和上报原始 DP（`_apply_dps`），所以 Mock 和真机的行为完全一致。
-- **真机连接稳定性**：一个专用线程独占唯一的 TCP 长连接，控制指令经队列交给它串行发送（不会并发访问 socket）。
-  心跳每 10 秒一次，状态轮询每 30 秒一次，长时间收不到数据就判定连接失效。任何错误都会关闭连接，再按指数退避重连；重连期间 API 返回 503。
+- **真机连接稳定性**：一个专用线程串行处理查询、推送和控制指令，同一时间只使用一个 TCP 连接。空闲时主动关闭连接并等待下一次查询。通信出错或长连接超时才会标记离线并按指数退避重连，重连期间控制请求返回 503。
 - **状态推导优先级**：故障位图非 0 → DP 101 `value_map` → DP 3 涂鸦标准 `work_state` → 功率大于 0 视为充电中。
 - **WebSocket**：新连接先收到一个 `snapshot`（状态、原始 DP、15 分钟功率历史、事件日志、映射表），之后增量推送 `state` / `raw` / `log` / `mapping` 事件。
+  客户端发送 `refresh` 请求即时查询充电桩，结果通过原有事件推送。`ping` 只用于浏览器与服务器之间的保活。
   启用令牌验证时，`/ws` 优先使用 `Authorization: Bearer <token>` 请求头，未提供 Bearer 令牌时可使用 `?token=` 查询参数。
 
 ### REST API

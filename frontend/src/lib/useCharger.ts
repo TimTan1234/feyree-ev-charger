@@ -87,6 +87,15 @@ export function useCharger(token: string): ChargerStore {
     let timer: ReturnType<typeof setTimeout> | undefined
     let ping: ReturnType<typeof setInterval> | undefined
     let disposed = false
+    let refreshOnOpen = true
+
+    // Only a user opening the panel should wake an idle charger. Background
+    // reconnects and the browser's regular WebSocket pings stay server-local.
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      refreshOnOpen = ws?.readyState !== WebSocket.OPEN
+      if (!refreshOnOpen) ws?.send('refresh')
+    }
 
     const connect = () => {
       clearTimeout(timer)
@@ -94,8 +103,10 @@ export function useCharger(token: string): ChargerStore {
       dispatch({ type: 'ws', status: 'connecting' })
       ws = new WebSocket(wsUrl())
       ws.onopen = () => {
+        if (disposed) return
         retry.current = 0
         dispatch({ type: 'ws', status: 'open' })
+        if (refreshOnOpen) refresh()
         ping = setInterval(() => ws?.readyState === WebSocket.OPEN && ws.send('ping'), 20_000)
       }
       ws.onmessage = (ev) => {
@@ -120,13 +131,18 @@ export function useCharger(token: string): ChargerStore {
     }
 
     // phones suspend sockets in the background — reconnect as soon as we're visible again
-    const onVisible = () => {
+    const onVisible = (event: Event) => {
       if (document.visibilityState === 'visible') {
         retry.current = 0
         connect()
+        if (event.type === 'visibilitychange') refresh()
       }
     }
+    const onNavigate = () => {
+      if (!location.hash || location.hash === '#charge') refresh()
+    }
     document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('hashchange', onNavigate)
     window.addEventListener('online', onVisible)
     connect()
 
@@ -135,6 +151,7 @@ export function useCharger(token: string): ChargerStore {
       clearTimeout(timer)
       clearInterval(ping)
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('hashchange', onNavigate)
       window.removeEventListener('online', onVisible)
       ws?.close()
     }
